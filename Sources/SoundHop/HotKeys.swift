@@ -8,14 +8,13 @@ struct Shortcut: Codable, Equatable {
 
     static let defaultCycle = Shortcut(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey), key: "⇥")
 
-    var label: String {
-        var text = ""
-        if modifiers & UInt32(controlKey) != 0 { text += "⌃" }
-        if modifiers & UInt32(optionKey) != 0 { text += "⌥" }
-        if modifiers & UInt32(shiftKey) != 0 { text += "⇧" }
-        if modifiers & UInt32(cmdKey) != 0 { text += "⌘" }
-        return text + key
+    /// One entry per key, for drawing keycaps.
+    var caps: [String] {
+        let symbols = [(controlKey, "⌃"), (optionKey, "⌥"), (shiftKey, "⇧"), (cmdKey, "⌘")]
+        return symbols.filter { modifiers & UInt32($0.0) != 0 }.map(\.1) + [key == "⇥" ? "Tab" : key]
     }
+
+    var label: String { caps.joined() }
 
     func sameKeys(as other: Shortcut) -> Bool {
         keyCode == other.keyCode && modifiers == other.modifiers

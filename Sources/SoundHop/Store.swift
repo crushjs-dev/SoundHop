@@ -142,6 +142,16 @@ final class Store: ObservableObject {
         onSwitcher?(open)
     }
 
+    func highlight(_ index: Int) {
+        guard let open = switcher, open.index != index, open.devices.indices.contains(index) else { return }
+        advanceSwitcher(by: index - open.index)
+    }
+
+    func choose(_ index: Int) {
+        highlight(index)
+        closeSwitcher(commit: true)
+    }
+
     private func closeSwitcher(commit: Bool) {
         guard let open = switcher else { return }
         switcher = nil

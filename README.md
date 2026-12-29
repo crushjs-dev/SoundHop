@@ -1,14 +1,17 @@
 # SoundHop
 
-Menu bar app for switching the Mac's sound output with a keyboard shortcut. Requires macOS 14 or later.
+<img src="Resources/icon.png" width="128" alt="SoundHop icon">
+
+Menu bar app for switching the Mac's sound output with a keyboard shortcut. Free and open source. Requires macOS 14 or later, on Apple silicon or Intel.
 
 - Hold **⌥** and tap **Tab** to move through outputs, then let go to switch. The most recent output comes first, so a quick ⌥Tab flips between two.
+- While it's open, you can also point at an output and click it.
 - Add **⇧** to go backwards, or press **Esc** to cancel.
 - In Settings, change the shortcut, give any output its own, or hide it from the switcher.
 
 ## Install
 
-Download `SoundHop.zip` from the [latest release](https://github.com/crushjs-dev/SoundHop/releases/latest) (Apple silicon only), unzip it and move the app to Applications. It isn't notarized, so the first time macOS blocks it, choose Open Anyway in System Settings › Privacy & Security.
+Download `SoundHop.zip` from the [latest release](https://github.com/crushjs-dev/SoundHop/releases/latest), unzip it and move the app to Applications. It isn't notarized, so the first time macOS blocks it, choose Open Anyway in System Settings › Privacy & Security.
 
 Or build it yourself:
 
@@ -30,3 +33,7 @@ This needs the GitHub CLI (`gh`). Forks can build with `UPDATE_REPO=owner/repo` 
 
     /Applications/SoundHop.app/Contents/MacOS/SoundHop --list
     /Applications/SoundHop.app/Contents/MacOS/SoundHop --next
+
+## License
+
+Free to use, change and share under the [MIT License](LICENSE).

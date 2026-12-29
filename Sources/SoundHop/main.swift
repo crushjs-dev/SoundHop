@@ -3,18 +3,24 @@ import ServiceManagement
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let store = Store()
     private let updater = Updater()
     private let hud = HUD()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let popover = NSPopover()
     private var window: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem.button?.image = NSImage(systemSymbolName: "hifispeaker.2", accessibilityDescription: "SoundHop")
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
+        statusItem.button?.image = Self.menuBarImage
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(togglePanel)
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(rootView: MenuPanel(
+            store: store, updater: updater,
+            openSettings: { [weak self] in self?.showSettings() },
+            close: { [popover] in popover.performClose(nil) }
+        ))
 
         store.onResult = { [hud] result in
             switch result {
@@ -25,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         store.onSwitcher = { [hud] state in
             if let state { hud.showSwitcher(state.devices, index: state.index) } else { hud.hide() }
         }
+        hud.onHover = { [store] in store.highlight($0) }
+        hud.onPick = { [store] in store.choose($0) }
         store.start()
         updater.start()
 
@@ -46,43 +54,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return false
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    /// The app icon's mark, drawn as a template so it suits light and dark menu bars.
+    private static let menuBarImage: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            for radius in [2.6, 6.0] {
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: NSPoint(x: 9, y: 6), radius: radius, startAngle: 160, endAngle: 20, clockwise: true)
+                arc.lineWidth = 1.6
+                arc.lineCapStyle = .round
+                arc.stroke()
+            }
+            let ring = NSBezierPath(ovalIn: NSRect(x: 1.5, y: 3.5, width: 3.6, height: 3.6))
+            ring.lineWidth = 1.4
+            ring.stroke()
+            NSBezierPath(ovalIn: NSRect(x: 12.4, y: 2.8, width: 5, height: 5)).fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "SoundHop"
+        return image
+    }()
+
+    @objc private func togglePanel() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown { return popover.performClose(nil) }
         store.refresh()
-        menu.removeAllItems()
-        for device in store.devices {
-            let item = add(device.name, #selector(pickDevice(_:)), to: menu, action: device.uid)
-            item.image = NSImage(systemSymbolName: device.symbol, accessibilityDescription: nil)
-            item.state = device.objectID == store.currentID ? .on : .off
-        }
-        menu.addItem(.separator())
-        if case .available(let version, _) = updater.state {
-            add("Download Version \(version)…", #selector(downloadUpdate), to: menu)
-        }
-        add("Settings…", #selector(showSettings), to: menu)
-        add("Quit SoundHop", #selector(quit), to: menu)
-    }
-
-    @discardableResult
-    private func add(_ title: String, _ selector: Selector, to menu: NSMenu, action: String? = nil) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
-        item.target = self
-        item.representedObject = action
-        if let action, let shortcut = store.prefs.shortcuts[action] {
-            item.badge = NSMenuItemBadge(string: shortcut.label)
-        }
-        menu.addItem(item)
-        return item
-    }
-
-    @objc private func pickDevice(_ sender: NSMenuItem) {
-        if let action = sender.representedObject as? String { store.perform(action) }
+        NSApp.activate(ignoringOtherApps: true)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
     }
 
     @objc private func showSettings() {
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, updater: updater)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, updater: updater).ignoresSafeArea()))
             window.title = "SoundHop"
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
@@ -95,8 +105,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func windowDidResignKey(_ notification: Notification) { store.stopRecording() }
     func windowWillClose(_ notification: Notification) { store.stopRecording() }
 
-    @objc private func downloadUpdate() { updater.openDownloadPage() }
-    @objc private func quit() { NSApp.terminate(nil) }
 }
 
 /// `SoundHop --list` and `SoundHop --next`, for scripts.

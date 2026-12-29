@@ -8,62 +8,144 @@ struct SettingsView: View {
     @State private var loginError: String?
 
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Switch output") { ShortcutField(store: store, action: Store.cycleAction) }
-            } footer: {
-                footnote(store.message ?? "Hold the modifier and tap the key to move through outputs, then let go to switch. Add ⇧ to go back, or press Esc to cancel.",
-                         isError: store.message != nil)
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            header
+            quickSwitch
+            outputs
+            general
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 40) // clears the window buttons; the title bar inset already pads the bottom
+        .frame(width: 500)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 
-            Section("Outputs") {
-                ForEach(store.devices) { device in
-                    LabeledContent {
-                        ShortcutField(store: store, action: device.uid)
-                    } label: {
-                        Label(device.name, systemImage: device.symbol)
-                        Toggle("Show in switcher", isOn: Binding(
-                            get: { !store.prefs.skipped.contains(device.uid) },
-                            set: { store.setCycled(device, $0) }
-                        ))
-                        .toggleStyle(.checkbox)
-                    }
-                }
-                ForEach(store.disconnected, id: \.uid) { device in
-                    LabeledContent {
-                        ShortcutField(store: store, action: device.uid)
-                    } label: {
-                        Text(device.name)
-                        Text("Not connected")
-                    }
-                }
-            }
-
-            Section {
-                Toggle("Open at login", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
-            } footer: {
-                if let loginError { footnote(loginError, isError: true) }
-            }
-
-            Section("Updates") {
-                if updater.repository != nil {
-                    Toggle("Check for updates automatically", isOn: $updater.automatic)
-                }
-                LabeledContent {
-                    if case .available = updater.state {
-                        Button("Download…") { updater.openDownloadPage() }
-                    } else {
-                        Button("Check for Updates") { Task { await updater.check() } }
-                            .disabled(updater.repository == nil || updater.state == .checking)
-                    }
-                } label: {
-                    Text("Version \(updater.version)")
-                    Text(updateStatus)
-                }
+    private var header: some View {
+        HStack(spacing: 14) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SoundHop").font(.title.bold())
+                Text(store.current.map { "Playing on \($0.name)" } ?? "No output selected").foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 480, height: 580)
+    }
+
+    private var quickSwitch: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Quick switch").font(.headline)
+                Spacer()
+                ShortcutField(store: store, action: Store.cycleAction)
+            }
+            Text(store.message ?? hint)
+                .font(.callout)
+                .foregroundStyle(store.message == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .card()
+    }
+
+    private var hint: String {
+        "Hold the modifier, tap the key to move through outputs, then let go. You can also click one. Add ⇧ to go back, or press Esc to cancel."
+    }
+
+    private var outputs: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Outputs").font(.headline)
+            if store.devices.count + store.disconnected.count > 6 {
+                ScrollView { outputRows }.frame(height: 336).card()
+            } else {
+                outputRows.card()
+            }
+        }
+    }
+
+    private var outputRows: some View {
+        VStack(spacing: 0) {
+            ForEach(store.devices) { device in
+                if device != store.devices.first { Divider().padding(.leading, 60) }
+                deviceRow(device)
+            }
+            ForEach(store.disconnected, id: \.uid) { device in
+                Divider().padding(.leading, 60)
+                HStack(spacing: 12) {
+                    DeviceIcon(symbol: "speaker.slash")
+                    rowText(device.name, "Not connected")
+                    ShortcutField(store: store, action: device.uid)
+                }
+                .padding(12)
+            }
+        }
+    }
+
+    private func deviceRow(_ device: OutputDevice) -> some View {
+        let active = device.objectID == store.currentID
+        let shown = !store.prefs.skipped.contains(device.uid)
+        return HStack(spacing: 12) {
+            DeviceIcon(symbol: device.symbol, active: active)
+            rowText(device.name, active ? "Playing now" : shown ? "Ready" : "Hidden from the switcher")
+            ShortcutField(store: store, action: device.uid)
+            Button { store.setCycled(device, !shown) } label: {
+                Image(systemName: shown ? "eye" : "eye.slash").frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(shown ? "Hide from the switcher" : "Show in the switcher")
+            .accessibilityLabel(shown ? "Hide \(device.name) from the switcher" : "Show \(device.name) in the switcher")
+        }
+        .padding(12)
+    }
+
+    private func rowText(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).fontWeight(.medium).lineLimit(1)
+            Text(detail).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var general: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("General").font(.headline)
+            VStack(spacing: 0) {
+                switchRow("Open at login", loginError, Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                if updater.repository != nil {
+                    Divider().padding(.leading, 16)
+                    switchRow("Check for updates automatically", nil, $updater.automatic)
+                }
+                Divider().padding(.leading, 16)
+                HStack {
+                    rowText("Version \(updater.version)", updateStatus)
+                    if let repository = updater.repository, let url = URL(string: "https://github.com/\(repository)") {
+                        Link("GitHub", destination: url).padding(.trailing, 6)
+                    }
+                    if case .available = updater.state {
+                        Button("Download…") { updater.openDownloadPage() }.buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Check for updates") { Task { await updater.check() } }
+                            .disabled(updater.repository == nil || updater.state == .checking)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .card()
+        }
+    }
+
+    private func switchRow(_ title: String, _ error: String?, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                if let error { Text(error).font(.callout).foregroundStyle(.red) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     private var updateStatus: String {
@@ -75,14 +157,6 @@ struct SettingsView: View {
         case .available(let version, _): return "Version \(version) is available"
         case .failed(let reason): return reason
         }
-    }
-
-    private func footnote(_ text: String, isError: Bool) -> some View {
-        Text(text)
-            .font(.callout)
-            .multilineTextAlignment(.leading)
-            .foregroundStyle(isError ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func setLaunchAtLogin(_ on: Bool) {
@@ -107,19 +181,34 @@ private struct ShortcutField: View {
     var body: some View {
         let shortcut = store.prefs.shortcuts[action]
         let isRecording = store.recording == action
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Button {
                 isRecording ? store.stopRecording() : store.startRecording(action)
             } label: {
-                Text(isRecording ? "Press keys…" : shortcut?.label ?? "Set shortcut").frame(minWidth: 90)
+                Group {
+                    if isRecording {
+                        Text("Press keys…").foregroundStyle(Color.accentColor)
+                    } else if let shortcut {
+                        Keycaps(shortcut: shortcut)
+                    } else {
+                        Text("Add shortcut").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .frame(minHeight: 30)
+                .background(isRecording ? Color.accentColor.opacity(0.15) : .clear,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
             }
-            Button { store.clearShortcut(action) } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Remove shortcut")
-                .accessibilityLabel("Remove shortcut")
-                .opacity(shortcut == nil ? 0 : 1)
-                .disabled(shortcut == nil)
+            .buttonStyle(.plain)
+            .help(shortcut == nil ? "Add a shortcut" : "Change shortcut")
+            if shortcut != nil {
+                Button { store.clearShortcut(action) } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tertiary)
+                    .help("Remove shortcut")
+                    .accessibilityLabel("Remove shortcut")
+            }
         }
     }
 }

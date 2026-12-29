@@ -4,13 +4,15 @@
 set -euo pipefail
 cd "${0:A:h}"
 
-swift build -c release
+flags=(-c release --arch arm64 --arch x86_64)
+swift build $flags
 app=build/SoundHop.app
 version="${VERSION:-$(<VERSION)}"
 repo="${UPDATE_REPO-crushjs-dev/SoundHop}"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
-cp "$(swift build -c release --show-bin-path)/SoundHop" "$app/Contents/MacOS/"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
+cp "$(swift build $flags --show-bin-path)/SoundHop" "$app/Contents/MacOS/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -19,6 +21,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>local.soundhop</string>
     <key>CFBundleName</key><string>SoundHop</string>
     <key>CFBundleExecutable</key><string>SoundHop</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
